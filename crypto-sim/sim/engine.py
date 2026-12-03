@@ -27,6 +27,13 @@ class StrategyConfig:
     params: dict = field(default_factory=dict)
 
 
+DEFAULT_ENDPOINTS = [
+    ("wss://stream.binance.com:9443", "https://api.binance.com"),
+    # espejo oficial de datos públicos: funciona en regiones donde binance.com está bloqueado
+    ("wss://data-stream.binance.vision", "https://data-api.binance.vision"),
+]
+
+
 @dataclass
 class Config:
     initial_capital: float = 1000.0
@@ -34,8 +41,8 @@ class Config:
     snapshot_seconds: int = 60
     costs: CostModel = field(default_factory=CostModel)
     strategies: list[StrategyConfig] = field(default_factory=list)
-    ws_url: str = "wss://stream.binance.com:9443"
-    rest_url: str = "https://api.binance.com"
+    # pares (websocket, REST) que se prueban en orden; el primero que responde gana
+    endpoints: list[tuple[str, str]] = field(default_factory=lambda: list(DEFAULT_ENDPOINTS))
 
     @classmethod
     def load(cls, path: str) -> "Config":
@@ -47,9 +54,10 @@ class Config:
             db_path=sim.get("db_path", "data/sim.db"),
             snapshot_seconds=sim.get("snapshot_seconds", 60),
             costs=CostModel(**raw.get("costs", {})),
-            ws_url=bn.get("ws_url", cls.ws_url),
-            rest_url=bn.get("rest_url", cls.rest_url),
         )
+        if "ws_url" in bn or "rest_url" in bn:  # endpoint fijo elegido a mano
+            cfg.endpoints = [(bn.get("ws_url", DEFAULT_ENDPOINTS[0][0]),
+                              bn.get("rest_url", DEFAULT_ENDPOINTS[0][1]))]
         names = set()
         for s in raw.get("strategy", []):
             sc = StrategyConfig(s["name"], s["class"], s["symbol"].upper(), s["interval"],

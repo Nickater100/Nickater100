@@ -38,7 +38,7 @@ def cmd_live(args, cfg: Config) -> None:
     from .feeds.binance import BinanceFeed
 
     engine = Engine(cfg, Store(cfg.db_path), reset=args.reset, mode="live")
-    feed = BinanceFeed(engine, cfg.ws_url, cfg.rest_url)
+    feed = BinanceFeed(engine, cfg.endpoints)
     asyncio.run(_serve(engine, feed.run(), feed, args.host, args.port))
 
 
@@ -59,7 +59,7 @@ def cmd_backtest(args, cfg: Config) -> None:
     end = _parse_date(args.end) if args.end else int(time.time() * 1000)
     start = _parse_date(args.start) if args.start else end - args.days * 86_400_000
     engine = Engine(cfg, Store(":memory:"), mode="backtest")
-    data = asyncio.run(load_backtest_data(cfg.rest_url, engine.subscriptions, start, end))
+    data = asyncio.run(load_backtest_data(cfg.endpoints, engine.subscriptions, start, end))
     run_backtest(engine, data, spread=args.spread)
     print_report(engine, start, end)
 

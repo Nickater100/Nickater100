@@ -14,10 +14,10 @@ latency_ms = 250
 min_notional = 5               # orden mínima en USDT
 
 [binance]
-# Si el servidor está en una región bloqueada por Binance, probar con
-# ws_url = "wss://data-stream.binance.vision" y rest_url = "https://data-api.binance.vision"
-ws_url = "wss://stream.binance.com:9443"
-rest_url = "https://api.binance.com"
+# Por defecto prueba binance.com y, si la región está bloqueada (error 451/403),
+# pasa solo al espejo público binance.vision (mismos precios). Para forzar uno:
+# ws_url = "wss://data-stream.binance.vision"
+# rest_url = "https://data-api.binance.vision"
 
 # ---------------------------------------------------------------- estrategias
 

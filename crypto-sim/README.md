@@ -138,8 +138,10 @@ desde el celular, conviene ponerlo detrás de nginx con usuario/contraseña. El 
 es de solo lectura, pero muestra tus estrategias.
 
 > **Binance y regiones:** si el servidor está en una región que Binance bloquea (por
-> ejemplo EE.UU.), cambiá en `config.toml` a `wss://data-stream.binance.vision` y
-> `https://data-api.binance.vision`.
+> ejemplo EE.UU., responde error 451), el simulador lo detecta solo y pasa al espejo
+> público oficial `binance.vision`, que tiene los mismos precios. En el log aparece
+> `usando https://data-api.binance.vision (https://api.binance.com respondió 451)`.
+> Para forzar un endpoint, descomentá `ws_url`/`rest_url` en `config.toml`.
 
 ## Estructura
 

@@ -26,6 +26,34 @@ def _kline_to_candle(symbol: str, interval: str, k: list) -> Candle:
                   float(k[4]), float(k[5]))
 
 
+async def pick_endpoint(endpoints: list[tuple[str, str]],
+                        client: httpx.AsyncClient | None = None) -> tuple[str, str]:
+    """Devuelve el primer par (ws, rest) cuyo REST responde al ping.
+
+    Binance contesta 451/403 desde regiones bloqueadas (p. ej. EE.UU.): en ese caso se
+    pasa al siguiente, normalmente el espejo público `binance.vision`.
+    """
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=10)
+    errors = []
+    try:
+        for ws, rest in endpoints:
+            rest = rest.rstrip("/")
+            try:
+                r = await client.get(f"{rest}/api/v3/ping")
+                if r.status_code == 200:
+                    if errors:
+                        log.info("usando %s (%s)", rest, "; ".join(errors))
+                    return ws.rstrip("/"), rest
+                errors.append(f"{rest} respondió {r.status_code}")
+            except httpx.HTTPError as e:
+                errors.append(f"{rest}: {e!r}")
+    finally:
+        if own:
+            await client.aclose()
+    raise ConnectionError("ningún endpoint de Binance responde: " + "; ".join(errors))
+
+
 async def fetch_klines(rest_url: str, symbol: str, interval: str, start_ms: int | None = None,
                        end_ms: int | None = None, limit: int = 1000,
                        client: httpx.AsyncClient | None = None) -> list[Candle]:
@@ -59,18 +87,21 @@ async def fetch_klines(rest_url: str, symbol: str, interval: str, start_ms: int 
     return [c for c in out if c.close_time < now]
 
 
-async def load_backtest_data(rest_url: str, subs, start_ms: int, end_ms: int,
+async def load_backtest_data(endpoints: list[tuple[str, str]], subs, start_ms: int, end_ms: int,
                              cache_dir: str = "data/cache") -> dict[tuple[str, str], list[Candle]]:
     """Baja (o lee de caché) las velas históricas para un backtest."""
     os.makedirs(cache_dir, exist_ok=True)
     data = {}
     async with httpx.AsyncClient(timeout=30) as client:
+        rest_url = None
         for sym, itv in sorted(subs):
             path = os.path.join(cache_dir, f"{sym}_{itv}_{start_ms}_{end_ms}.json")
             if os.path.exists(path):
                 with open(path) as f:
                     data[(sym, itv)] = [Candle(**c) for c in json.load(f)]
                 continue
+            if rest_url is None:
+                _, rest_url = await pick_endpoint(endpoints, client)
             log.info("descargando %s %s ...", sym, itv)
             candles = await fetch_klines(rest_url, sym, itv, start_ms, end_ms, client=client)
             candles = [c for c in candles if c.open_time < end_ms]
@@ -81,10 +112,10 @@ async def load_backtest_data(rest_url: str, subs, start_ms: int, end_ms: int,
 
 
 class BinanceFeed:
-    def __init__(self, engine, ws_url: str, rest_url: str):
+    def __init__(self, engine, endpoints: list[tuple[str, str]]):
         self.engine = engine
-        self.ws_url = ws_url.rstrip("/")
-        self.rest_url = rest_url.rstrip("/")
+        self.endpoints = endpoints
+        self.ws_url, self.rest_url = endpoints[0]
         self.connected = False
         self.last_msg_ts = 0.0
 
@@ -96,6 +127,7 @@ class BinanceFeed:
     async def _backfill(self) -> None:
         """Trae las últimas velas cerradas y las carga sin operar."""
         async with httpx.AsyncClient(timeout=20) as client:
+            self.ws_url, self.rest_url = await pick_endpoint(self.endpoints, client)
             for sym, itv in self.engine.subscriptions:
                 candles = await fetch_klines(self.rest_url, sym, itv, limit=1000, client=client)
                 self.engine.load_history(candles)
@@ -103,16 +135,16 @@ class BinanceFeed:
 
     async def run(self) -> None:
         backoff = 1
-        url = f"{self.ws_url}/stream?streams=" + "/".join(self._streams())
         while True:
             try:
                 await self._backfill()
                 self.engine.start()
+                url = f"{self.ws_url}/stream?streams=" + "/".join(self._streams())
                 async with websockets.connect(url, ping_interval=20, ping_timeout=60,
                                               max_size=2**20) as ws:
                     self.connected = True
                     backoff = 1
-                    log.info("conectado a Binance (%d streams)", len(self._streams()))
+                    log.info("conectado a %s (%d streams)", self.ws_url, len(self._streams()))
                     async for raw in ws:
                         self.last_msg_ts = time.time()
                         self._handle(json.loads(raw))
