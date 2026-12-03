@@ -1,0 +1,55 @@
+# Configuración del simulador. Cada [[strategy]] corre con su propia cuenta
+# virtual de `initial_capital` USDT, todas sobre el mismo feed de mercado.
+
+[sim]
+initial_capital = 1000
+db_path = "data/sim.db"
+snapshot_seconds = 60          # cada cuánto se guarda la curva de capital
+
+[costs]
+taker_fee = 0.001              # 0,1% (Binance spot sin descuentos)
+maker_fee = 0.001
+slippage = 0.0005              # 0,05% extra en órdenes a mercado
+latency_ms = 250
+min_notional = 5               # orden mínima en USDT
+
+[binance]
+# Si el servidor está en una región bloqueada por Binance, probar con
+# ws_url = "wss://data-stream.binance.vision" y rest_url = "https://data-api.binance.vision"
+ws_url = "wss://stream.binance.com:9443"
+rest_url = "https://api.binance.com"
+
+# ---------------------------------------------------------------- estrategias
+
+[[strategy]]
+name = "buy_hold_btc"          # benchmark: comprar y mantener
+class = "strategies.buy_hold:BuyHold"
+symbol = "BTCUSDT"
+interval = "1m"
+
+[[strategy]]
+name = "cruce_ema_btc_15m"
+class = "strategies.sma_cross:SmaCross"
+symbol = "BTCUSDT"
+interval = "15m"
+params = { fast = 20, slow = 50, kind = "ema", stop_loss = 0.03 }
+
+[[strategy]]
+name = "rsi_btc_5m"
+class = "strategies.rsi_reversion:RsiReversion"
+symbol = "BTCUSDT"
+interval = "5m"
+params = { period = 14, oversold = 30, exit = 55, stop_loss = 0.02, take_profit = 0.03 }
+
+[[strategy]]
+name = "buy_hold_eth"
+class = "strategies.buy_hold:BuyHold"
+symbol = "ETHUSDT"
+interval = "1m"
+
+[[strategy]]
+name = "cruce_ema_eth_1h"
+class = "strategies.sma_cross:SmaCross"
+symbol = "ETHUSDT"
+interval = "1h"
+params = { fast = 12, slow = 26, kind = "ema", stop_loss = 0.04 }

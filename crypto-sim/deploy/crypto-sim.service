@@ -1,0 +1,18 @@
+# Servicio systemd para correr el simulador 24/7.
+# Instalar:  sudo cp deploy/crypto-sim.service /etc/systemd/system/
+#            sudo systemctl daemon-reload && sudo systemctl enable --now crypto-sim
+# Logs:      journalctl -u crypto-sim -f
+[Unit]
+Description=Simulador de trading cripto (paper trading)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=opc
+WorkingDirectory=/home/opc/crypto-sim
+ExecStart=/home/opc/crypto-sim/.venv/bin/python -m sim live --config config.toml --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

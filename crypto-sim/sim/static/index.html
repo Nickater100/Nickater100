@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador Cripto</title>
+<script src="/static/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --surface-2: #222222;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --good: #0aac23;
+    --bad: #dc3c3d;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--page);
+           border-bottom: 1px solid var(--grid); padding: 10px 14px;
+           display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--surface-2);
+           color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+  .prices { display: flex; gap: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px; }
+  .prices b { color: var(--ink); font-weight: 600; }
+  main { max-width: 1100px; margin: 0 auto; padding: 12px; display: grid; gap: 14px; }
+  section { background: var(--surface); border-radius: 12px; padding: 14px; }
+  h2 { font-size: 13px; margin: 0 0 10px; color: var(--ink-2); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .05em; }
+  .cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .card { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; cursor: pointer;
+          border: 2px solid transparent; }
+  .card.sel { border-color: var(--ink-2); }
+  .card .top { display: flex; flex-direction: column; gap: 0; }
+  .card .name { font-weight: 600; display: flex; align-items: center; gap: 6px; overflow: hidden;
+                text-overflow: ellipsis; white-space: nowrap; }
+  .card .sub { color: var(--ink-2); font-size: 12px; }
+  .card .eq { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+  .card .row { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--ink-2);
+               font-variant-numeric: tabular-nums; }
+  .card .row b { color: var(--ink); font-weight: 600; }
+  .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; display: inline-block; }
+  .pos { color: var(--good); } .neg { color: var(--bad); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-bottom: 8px;
+            color: var(--ink-2); min-height: 18px; font-variant-numeric: tabular-nums; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend b { color: var(--ink); font-weight: 600; }
+  .chart { height: 300px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  select { background: var(--surface-2); color: var(--ink); border: 1px solid var(--grid);
+           border-radius: 8px; padding: 6px 8px; font: inherit; max-width: 100%; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px;
+             margin-bottom: 12px; }
+  .metric { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .metric .k { font-size: 11px; color: var(--ink-2); }
+  .metric .v { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { color: var(--ink-2); font-weight: 600; }
+  .logs { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--ink-2);
+          max-height: 240px; overflow: auto; white-space: pre-wrap; }
+  .muted { color: var(--ink-2); font-size: 12px; }
+  .grid2 { display: grid; gap: 14px; }
+  @media (min-width: 900px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Simulador Cripto</h1>
+  <span class="badge" id="mode">…</span>
+  <span class="badge" id="conn">…</span>
+  <div class="prices" id="prices"></div>
+</header>
+<main>
+  <section>
+    <h2>Ranking de estrategias</h2>
+    <div class="cards" id="cards"><span class="muted">Cargando…</span></div>
+  </section>
+
+  <section>
+    <h2>Curvas de capital (USDT)</h2>
+    <div class="legend" id="eq-legend"></div>
+    <div class="chart" id="eq-chart"></div>
+  </section>
+
+  <section>
+    <div class="toolbar">
+      <h2 style="margin:0">Detalle</h2>
+      <select id="sel"></select>
+    </div>
+    <div class="metrics" id="metrics"></div>
+    <div class="legend" id="px-legend"></div>
+    <div class="chart" id="px-chart"></div>
+    <p class="muted">▲ compra · ▼ venta. Velas del intervalo de la estrategia.</p>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Operaciones</h2>
+      <div class="tbl-wrap"><table id="trades"></table></div>
+    </section>
+    <section>
+      <h2>Órdenes abiertas</h2>
+      <div class="tbl-wrap"><table id="orders"></table></div>
+      <h2 style="margin-top:14px">Log</h2>
+      <div class="logs" id="logs"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const SERIES = ['--s1','--s2','--s3','--s4','--s5','--s6','--s7','--s8']
+  .map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const colorOf = idx => SERIES[idx % SERIES.length];
+const TZ = new Date().getTimezoneOffset() * 60;           // los gráficos muestran hora local
+const t = ms => Math.floor(ms / 1000) - TZ;
+const IV = {'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'1d':864e5};
+
+const num = (v, d = 2) => v == null ? '–' : v.toLocaleString('es-AR', {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = (v, d = 2) => v == null ? '–' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '▲ +' : '▼ '}${num(v, d)}%</span>`;
+const money = (v) => v == null ? '–' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${num(v)}</span>`;
+const fmtTime = ms => new Date(ms).toLocaleString('es-AR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const get = url => fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+const chartOpts = {
+  layout: { background: { color: css('--surface') }, textColor: css('--ink-2'), fontSize: 11 },
+  grid: { vertLines: { visible: false }, horzLines: { color: css('--grid') } },
+  rightPriceScale: { borderVisible: false },
+  timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
+  crosshair: { mode: 0 },
+  autoSize: true,
+};
+
+// ------------------------------------------------------------ estado
+let strategies = [], selected = localStorage.getItem('sel') || null;
+const eqChart = LightweightCharts.createChart(document.getElementById('eq-chart'), chartOpts);
+const eqSeries = {};  // name -> series
+const pxChart = LightweightCharts.createChart(document.getElementById('px-chart'), chartOpts);
+const candleSeries = pxChart.addCandlestickSeries({
+  upColor: css('--good'), downColor: css('--bad'), borderVisible: false,
+  wickUpColor: css('--good'), wickDownColor: css('--bad'),
+});
+let pxKey = null;
+
+// ------------------------------------------------------------ header
+async function loadStatus() {
+  try {
+    const s = await get('/api/status');
+    document.getElementById('mode').textContent = {live: 'tiempo real', demo: 'demo (sintético)'}[s.mode] || s.mode;
+    const c = document.getElementById('conn');
+    c.textContent = s.connected ? '● conectado' : '○ desconectado';
+    c.style.color = s.connected ? css('--good') : css('--bad');
+    document.getElementById('prices').innerHTML = Object.entries(s.prices)
+      .map(([k, q]) => `<span>${k.replace('USDT','')} <b>${num((q.bid + q.ask) / 2)}</b></span>`).join('');
+  } catch (e) {
+    const c = document.getElementById('conn');
+    c.textContent = '○ sin respuesta del servidor'; c.style.color = css('--bad');
+  }
+}
+
+// ------------------------------------------------------------ ranking
+async function loadStrategies() {
+  strategies = await get('/api/strategies');
+  if (!selected || !strategies.find(s => s.name === selected)) selected = strategies[0]?.name;
+  const cards = document.getElementById('cards');
+  cards.innerHTML = strategies.map((s, i) => `
+    <div class="card ${s.name === selected ? 'sel' : ''}" data-name="${esc(s.name)}">
+      <div class="top">
+        <div class="name"><span class="sw" style="background:${colorOf(s.index)}"></span>${i + 1}. ${esc(s.name)}</div>
+        <div class="sub">${s.symbol} · ${s.interval}</div>
+      </div>
+      <div class="eq">${num(s.equity)} <span class="sub">USDT</span></div>
+      <div class="row">
+        <span>Retorno <b>${pct(s.return_pct)}</b></span>
+        <span>vs B&amp;H <b>${pct(s.vs_bench_pct)}</b></span>
+      </div>
+      <div class="row">
+        <span>DD máx <b>${num(s.max_drawdown_pct)}%</b></span>
+        <span>Trades <b>${s.closed_trades}</b></span>
+        <span>Win <b>${s.win_rate == null ? '–' : num(s.win_rate * 100, 0) + '%'}</b></span>
+        ${s.position_qty > 0 ? '<span><b>● en posición</b></span>' : ''}
+        ${s.errors ? `<span class="neg">⚠ ${s.errors} errores</span>` : ''}
+      </div>
+    </div>`).join('');
+  cards.querySelectorAll('.card').forEach(el => el.onclick = () => select(el.dataset.name));
+  renderSelect();
+  renderMetrics();
+}
+
+function renderSelect() {
+  const sel = document.getElementById('sel');
+  const names = strategies.map(s => s.name).sort();
+  if (sel.options.length !== names.length) {
+    sel.innerHTML = names.map(n => `<option>${esc(n)}</option>`).join('');
+  }
+  sel.value = selected;
+}
+
+function select(name) {
+  selected = name; localStorage.setItem('sel', name);
+  document.querySelectorAll('.card').forEach(el => el.classList.toggle('sel', el.dataset.name === name));
+  document.getElementById('sel').value = name;
+  renderMetrics(); loadDetail(true);
+}
+document.getElementById('sel').onchange = e => select(e.target.value);
+
+function renderMetrics() {
+  const s = strategies.find(x => x.name === selected);
+  if (!s) return;
+  const m = [
+    ['Capital', num(s.equity)],
+    ['Efectivo', num(s.cash)],
+    ['Posición', s.position_qty > 0 ? `${num(s.position_qty, 6)} @ ${num(s.position_avg_price)}` : '–'],
+    ['Retorno', pct(s.return_pct)],
+    ['Buy & hold', pct(s.bench_return_pct)],
+    ['vs Buy & hold', pct(s.vs_bench_pct)],
+    ['Drawdown máx', num(s.max_drawdown_pct) + '%'],
+    ['Sharpe', num(s.sharpe)],
+    ['Trades cerrados', s.closed_trades],
+    ['Win rate', s.win_rate == null ? '–' : num(s.win_rate * 100, 1) + '%'],
+    ['Ganancia prom.', money(s.avg_win)],
+    ['Pérdida prom.', money(s.avg_loss)],
+    ['Expectativa/trade', money(s.expectancy)],
+    ['Profit factor', num(s.profit_factor)],
+    ['Comisiones', num(s.fees_paid)],
+  ];
+  document.getElementById('metrics').innerHTML = m.map(([k, v]) =>
+    `<div class="metric"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('') +
+    `<div class="metric" style="grid-column:1/-1"><div class="k">Parámetros (${esc(s.class)})</div>
+     <div class="v" style="font-size:12px;font-weight:400">${esc(JSON.stringify(s.params))}</div></div>`;
+  document.getElementById('orders').innerHTML = s.open_orders.length
+    ? '<tr><th>Tipo</th><th>Lado</th><th>Precio</th><th>Cantidad</th><th>Etiqueta</th></tr>' +
+      s.open_orders.map(o => `<tr><td>${o.type}</td><td>${o.side === 'buy' ? 'compra' : 'venta'}</td>
+        <td>${num(o.price ?? o.stop_price)}</td><td>${o.qty == null ? (o.amount ? num(o.amount) + ' USDT' : 'todo') : num(o.qty, 6)}</td>
+        <td>${esc(o.tag)}</td></tr>`).join('')
+    : '<tr><td class="muted">Sin órdenes abiertas</td></tr>';
+}
+
+// ------------------------------------------------------------ curvas de capital
+async function loadEquity() {
+  const lg = document.getElementById('eq-legend');
+  for (const s of strategies) {
+    const rows = await get(`/api/strategies/${encodeURIComponent(s.name)}/equity`);
+    if (!eqSeries[s.name]) {
+      eqSeries[s.name] = eqChart.addLineSeries({
+        color: colorOf(s.index), lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
+        crosshairMarkerRadius: 4, title: '',
+      });
+    }
+    const data = [];
+    let last = -Infinity;
+    for (const r of rows) { const tt = t(r.ts); if (tt > last) { data.push({time: tt, value: r.equity}); last = tt; } }
+    eqSeries[s.name].setData(data);
+  }
+  renderEqLegend();
+}
+function renderEqLegend(values) {
+  const order = [...strategies].sort((a, b) => a.index - b.index);
+  document.getElementById('eq-legend').innerHTML = order.map(s => {
+    const v = values ? values.get(eqSeries[s.name]) : null;
+    const val = v ? v.value : s.equity;
+    return `<span><i class="sw" style="background:${colorOf(s.index)}"></i>${esc(s.name)} <b>${num(val)}</b></span>`;
+  }).join('');
+}
+eqChart.subscribeCrosshairMove(p => renderEqLegend(p.time ? p.seriesData : null));
+
+// ------------------------------------------------------------ detalle
+async function loadDetail(fit = false) {
+  const s = strategies.find(x => x.name === selected);
+  if (!s) return;
+  const [candles, trades, logs] = await Promise.all([
+    get(`/api/candles/${s.symbol}/${s.interval}`),
+    get(`/api/strategies/${encodeURIComponent(s.name)}/trades`),
+    get(`/api/strategies/${encodeURIComponent(s.name)}/logs`),
+  ]);
+  const key = s.symbol + s.interval;
+  candleSeries.setData(candles.map(c => ({time: t(c.open_time), open: c.open, high: c.high, low: c.low, close: c.close})));
+  const iv = IV[s.interval], first = candles[0]?.open_time ?? 0;
+  candleSeries.setMarkers(trades.filter(tr => tr.ts >= first).reverse().map(tr => ({
+    time: t(Math.floor(tr.ts / iv) * iv),
+    position: tr.side === 'buy' ? 'belowBar' : 'aboveBar',
+    shape: tr.side === 'buy' ? 'arrowUp' : 'arrowDown',
+    color: tr.side === 'buy' ? css('--s1') : css('--s2'),
+    text: tr.side === 'buy' ? 'C' : 'V',
+  })));
+  if (fit || key !== pxKey) { pxChart.timeScale().fitContent(); pxKey = key; }
+  const last = candles[candles.length - 1];
+  document.getElementById('px-legend').innerHTML = last
+    ? `<span>${s.symbol} ${s.interval} · cierre <b>${num(last.close)}</b></span>` : '';
+
+  document.getElementById('trades').innerHTML = trades.length
+    ? '<tr><th>Fecha</th><th>Lado</th><th>Precio</th><th>Cantidad</th><th>Comisión</th><th>Resultado</th></tr>' +
+      trades.map(tr => `<tr><td>${fmtTime(tr.ts)}</td><td>${tr.side === 'buy' ? '▲ compra' : '▼ venta'}
+        ${tr.tag ? `<span class="muted">${esc(tr.tag)}</span>` : ''}</td>
+        <td>${num(tr.price)}</td><td>${num(tr.qty, 6)}</td><td>${num(tr.fee, 3)}</td>
+        <td>${tr.realized_pnl == null ? '–' : money(tr.realized_pnl)}</td></tr>`).join('')
+    : '<tr><td class="muted">Todavía no hay operaciones</td></tr>';
+  document.getElementById('logs').textContent = logs.length
+    ? logs.map(l => `${fmtTime(l.ts)}  ${l.msg}`).join('\n') : 'Sin eventos todavía';
+}
+pxChart.subscribeCrosshairMove(p => {
+  const s = strategies.find(x => x.name === selected);
+  const d = p.time && p.seriesData.get(candleSeries);
+  if (!s || !d) return;
+  document.getElementById('px-legend').innerHTML =
+    `<span>${s.symbol} ${s.interval} · A <b>${num(d.open)}</b> · M <b>${num(d.high)}</b> · m <b>${num(d.low)}</b> · C <b>${num(d.close)}</b></span>`;
+});
+
+// ------------------------------------------------------------ ciclo
+async function tick(full) {
+  try {
+    await Promise.all([loadStatus(), loadStrategies()]);
+    await loadDetail(full);
+    if (full) { await loadEquity(); eqChart.timeScale().fitContent(); }
+  } catch (e) { console.error(e); }
+}
+(async () => {
+  await tick(true);
+  let n = 0;
+  setInterval(() => { n++; tick(false); if (n % 6 === 0) loadEquity().catch(console.error); }, 5000);
+})();
+</script>
+</body>
+</html>
